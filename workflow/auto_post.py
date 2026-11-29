@@ -427,7 +427,7 @@ VERIFY_PROMPT = """\
 投稿文:
 {draft}
 ---
-
+{market_data}
 ## 検証手順
 
 1. 投稿文から「事実主張」をすべて列挙する
@@ -440,6 +440,8 @@ VERIFY_PROMPT = """\
 2. WebSearchで各主張を独立した2つ以上のソースで裏取りする
    - 数値は複数ソースで一致することを確認する
    - 1つしか見つからない情報は「要確認」とする
+   - 仮想通貨の「今の値動き」（上がった・下がった・横ばい・動きが小さい・大きく下げた等の向きと大きさ）は、上の「取得済みの市場データ」の2つのデータ源の向きが一致していれば、ニュース記事がなくても ✅ とする。データと食い違えば ❌
+   - 市場データにない事実（ETFの資金の出入り、ニュースの中身、日付など）は、これまでどおりWebSearchで2つ以上のソースを確認する
 
 3. 結果を以下のフォーマットで出力する:
 
@@ -720,6 +722,51 @@ def emoji_rule_for(date_str: str, slot: str) -> str:
     )
 
 
+MARKET_COINS = [("bitcoin", "BTC-USD", "ビットコイン"), ("ethereum", "ETH-USD", "イーサリアム"), ("ripple", "XRP-USD", "リップル")]
+_market_cache: str | None = None
+
+
+def market_snapshot() -> str:
+    """CoinGecko と Coinbase の公開データから、主要な仮想通貨の値動き（変化率）をまとめる。取れなければ空文字"""
+    global _market_cache
+    if _market_cache is not None:
+        return _market_cache
+    import requests
+    lines = []
+    try:
+        cg = requests.get(
+            "https://api.coingecko.com/api/v3/coins/markets",
+            params={"vs_currency": "usd", "ids": ",".join(c[0] for c in MARKET_COINS), "price_change_percentage": "24h,7d,30d"},
+            timeout=15,
+        ).json()
+        by_id = {c["id"]: c for c in cg}
+        for cid, _, name in MARKET_COINS:
+            c = by_id.get(cid)
+            if c:
+                pct = lambda k: c.get(k)
+                lines.append(
+                    f"- {name}（CoinGecko）: 24時間 {pct('price_change_percentage_24h_in_currency'):+.1f}% / "
+                    f"7日 {pct('price_change_percentage_7d_in_currency'):+.1f}% / 30日 {pct('price_change_percentage_30d_in_currency'):+.1f}%"
+                )
+    except Exception as e:
+        print(f"CoinGecko の取得に失敗: {e}", file=sys.stderr)
+    for _, product, name in MARKET_COINS:
+        try:
+            st = requests.get(f"https://api.exchange.coinbase.com/products/{product}/stats", timeout=15).json()
+            o, h, l, last = (float(st[k]) for k in ("open", "high", "low", "last"))
+            lines.append(f"- {name}（Coinbase）: 24時間 {(last - o) / o * 100:+.1f}% / 24時間の値幅（高値と安値の差）{(h - l) / o * 100:.1f}%")
+        except Exception as e:
+            print(f"Coinbase（{product}）の取得に失敗: {e}", file=sys.stderr)
+    if lines:
+        _market_cache = (f"取得時刻: {datetime.now(JST):%Y-%m-%d %H:%M} JST（2つの独立したデータ源。変化率だけを載せている）\n"
+                         + "\n".join(lines))
+        print(f"\n--- 取得済みの市場データ ---\n{_market_cache}\n{'-'*40}")
+    else:
+        _market_cache = ""
+        print("::warning::仮想通貨の市場データを取得できなかった")
+    return _market_cache
+
+
 def recent_auto_posts(date_str: str, days: int = 7) -> str:
     if not POSTED_LOG.exists():
         return ""
@@ -743,6 +790,12 @@ def build_generate_prompt(date_str: str, slot: str) -> str:
         crypto_policy=CRYPTO_CRASH_POLICY if is_crypto_mode(date_str) else CRYPTO_NORMAL_POLICY,
         emoji_rule=emoji_rule_for(date_str, slot),
     )
+    if is_crypto_mode(date_str) and slot in SLOT_LABELS and slot != "nfp_followup":
+        snap = market_snapshot()
+        if snap:
+            base += (
+                "\n\n---\n\n## 取得済みの市場データ（今の値動きはこれを元に書く。投稿に％などの数字は書かない）\n\n" + snap
+            )
     recent = recent_auto_posts(date_str)
     if recent:
         base += (
@@ -867,7 +920,9 @@ def generate_and_verify(date_str: str, slot: str) -> str:
 
     for attempt in range(1, MAX_VERIFY_ATTEMPTS + 1):
         print(f"\n[STEP 2] 検証中（{attempt}/{MAX_VERIFY_ATTEMPTS}回目）...")
-        verify_log = call_claude(VERIFY_PROMPT.format(draft=draft))
+        snap = market_snapshot() if is_crypto_mode(date_str) else ""
+        market_data = f"\n## 取得済みの市場データ\n{snap}\n" if snap else ""
+        verify_log = call_claude(VERIFY_PROMPT.format(draft=draft, market_data=market_data))
         print(f"\n--- 検証ログ ---\n{verify_log}\n{'-'*40}")
 
         if is_verified(verify_log):
