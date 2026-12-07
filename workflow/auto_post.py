@@ -31,6 +31,7 @@ SLOT_LABELS = {"morning": "朝", "noon": "昼", "afternoon": "午後", "evening"
 ROOT_DIR = Path(__file__).parent.parent
 INSIGHTS_PATH = ROOT_DIR / "workflow" / "insights.md"
 INSIGHTS_CRYPTO_PATH = ROOT_DIR / "workflow" / "insights_crypto.md"
+MARKET_FACTS_PATH = ROOT_DIR / "workflow" / "market_facts.md"
 POSTED_LOG = ROOT_DIR / "workflow" / "posted_log.jsonl"
 MAX_VERIFY_ATTEMPTS = 3
 
@@ -255,7 +256,7 @@ def episodes_rule() -> str:
             "ただし作り話と分かる具体的な金額・日付・年数は入れず、状況と気持ちの流れで書く")
 
 WEEKEND_COMMON = """
-今日は{day_label}（日本時間）で市場は休場。「午前の動き」「今夜のNY時間」など平日の言い方はしない。
+今日は{day_label}（日本時間）。FXは休みで、アメリカ株の取引も土曜の午前10時（日本時間）で終わっている（仮想通貨は土日も動く）。「午前の動き」「今夜のNY時間」など平日の言い方はしない。
 対象はドル円・ナスダック・ゴールド（1つでも、まとめてでもよい）。土日の投稿は120〜200文字まで長くしてよい。
 土日の投稿は1行目に「ドル円」「ゴールド」などのテーマ名を置かず、いきなり本文から書き始める（参考例の1行目のテーマ名は平日用）。
 締めは❹のとおり、自分のエントリー時期は書かず、来週どこが分かれ目か・どこに注目するかで終える。"""
@@ -792,6 +793,8 @@ def build_generate_prompt(date_str: str, slot: str) -> str:
         crypto_policy=CRYPTO_CRASH_POLICY if is_crypto_mode(date_str) else CRYPTO_NORMAL_POLICY,
         emoji_rule=emoji_rule_for(date_str, slot),
     )
+    if MARKET_FACTS_PATH.exists():
+        base += "\n\n---\n\n" + MARKET_FACTS_PATH.read_text(encoding="utf-8")
     if is_crypto_mode(date_str) and slot in SLOT_LABELS and slot != "nfp_followup":
         snap = market_snapshot()
         if snap:
@@ -924,6 +927,9 @@ def generate_and_verify(date_str: str, slot: str) -> str:
         print(f"\n[STEP 2] 検証中（{attempt}/{MAX_VERIFY_ATTEMPTS}回目）...")
         snap = market_snapshot() if is_crypto_mode(date_str) else ""
         market_data = f"\n## 取得済みの市場データ\n{snap}\n" if snap else ""
+        if MARKET_FACTS_PATH.exists():
+            market_data += ("\n## 確認済みの市場の前提（2つ以上の情報源で確認済み。これと一致する主張は ✅、食い違う主張は ❌ とする）\n"
+                            + MARKET_FACTS_PATH.read_text(encoding="utf-8") + "\n")
         verify_log = call_claude(VERIFY_PROMPT.format(draft=draft, market_data=market_data))
         print(f"\n--- 検証ログ ---\n{verify_log}\n{'-'*40}")
 
