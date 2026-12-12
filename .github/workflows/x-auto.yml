@@ -1,6 +1,6 @@
 name: "X自動投稿"
 
-# 投稿時刻: 毎日 8時台 / 12時台 / 15時台 / 18時台 JST。本人が手で投稿したように見せるため、
+# 投稿時刻: 毎日 8時台 / 12時台 / 18時台 JST。本人が手で投稿したように見せるため、
 # ちょうどの時刻ではなく、日付と枠から決まる3〜17分後（例: 8:07、12:13）に投稿する
 #
 # GitHubの予約実行は数時間〜半日遅れ、遅れ方も一定しない。そこで1日中ほぼ1時間半おきに起動を仕掛け、
@@ -76,7 +76,7 @@ jobs:
           fi
           NOW=$(date +%s)
           SLOT=""
-          for CAND in "morning 08:00" "noon 12:00" "afternoon 15:00" "evening 18:00"; do
+          for CAND in "morning 08:00" "noon 12:00" "evening 18:00"; do
             set -- $CAND
             T=$(TZ=Asia/Tokyo date -d "$DATE $2" +%s)
             if [ "$NOW" -ge $((T - 18000)) ] && [ "$NOW" -le $((T + 7200)) ]; then
