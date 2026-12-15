@@ -964,17 +964,26 @@ def post_to_x(text: str) -> str:
         access_token=os.environ["TWITTER_ACCESS_TOKEN"],
         access_token_secret=os.environ["TWITTER_ACCESS_TOKEN_SECRET"],
     )
-    try:
-        response = client.create_tweet(text=text)
-        return str(response.data["id"])
-    except tweepy.errors.Unauthorized as e:
-        resp_text = e.response.text if hasattr(e, "response") else str(e)
-        print(f"401 Unauthorized: {resp_text}", file=sys.stderr)
-        raise
-    except tweepy.errors.Forbidden as e:
-        resp_text = e.response.text if hasattr(e, "response") else str(e)
-        print(f"403 Forbidden: {resp_text}", file=sys.stderr)
-        raise
+    # X の手前の防御（Cloudflare）が一時的に止めた時は「Just a moment...」のHTMLが返る。
+    # この時はXに届いておらず投稿もされていないので、少し待ってやり直す（二重投稿にはならない）
+    waits = [60, 180, 300]
+    for attempt in range(len(waits) + 1):
+        try:
+            response = client.create_tweet(text=text)
+            return str(response.data["id"])
+        except tweepy.errors.Unauthorized as e:
+            resp_text = e.response.text if hasattr(e, "response") else str(e)
+            print(f"401 Unauthorized: {resp_text}", file=sys.stderr)
+            raise
+        except tweepy.errors.Forbidden as e:
+            resp_text = e.response.text if hasattr(e, "response") else str(e)
+            blocked_at_edge = "<html" in resp_text[:500].lower() and "just a moment" in resp_text.lower()
+            if blocked_at_edge and attempt < len(waits):
+                print(f"403（Xの手前で一時的に止められた）。{waits[attempt]}秒待って再試行 {attempt + 1}/{len(waits)}", file=sys.stderr)
+                time.sleep(waits[attempt])
+                continue
+            print(f"403 Forbidden: {resp_text[:1000]}", file=sys.stderr)
+            raise
 
 
 def main():

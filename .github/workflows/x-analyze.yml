@@ -53,14 +53,14 @@ jobs:
         run: |
           git config user.name "hajime-bot[workflow]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add workflow/insights.md workflow/reports
+          git add workflow/insights.md workflow/insights_crypto.md workflow/reports
           if git diff --cached --quiet; then
             echo "::notice::変更なし"
             exit 0
           fi
           git commit -m "analysis: [$(TZ=Asia/Tokyo date +%Y-%m-%d)] 週次レビュー・改善方針を更新"
           for i in 1 2 3 4; do
-            git pull --rebase -q origin master && git push -q origin HEAD:master && exit 0
+            git pull --rebase --autostash -q origin master && git push -q origin HEAD:master && exit 0
             sleep $((i * 5))
           done
           exit 1

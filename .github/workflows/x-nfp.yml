@@ -108,6 +108,6 @@ jobs:
           fi
           git commit -m "log: [$(TZ=Asia/Tokyo date +%Y-%m-%d) nfp] 雇用統計の投稿を記録"
           for i in 1 2 3 4; do
-            git pull --rebase -q origin master && git push -q origin HEAD:master && exit 0
+            git pull --rebase --autostash -q origin master && git push -q origin HEAD:master && exit 0
             sleep $((i * 5))
           done

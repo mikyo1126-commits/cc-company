@@ -194,7 +194,7 @@ jobs:
           fi
           git commit -m "log: [$DATE $SLOT] 自動投稿を記録"
           for i in 1 2 3 4; do
-            git pull --rebase -q origin master && git push -q origin HEAD:master && exit 0
+            git pull --rebase --autostash -q origin master && git push -q origin HEAD:master && exit 0
             sleep $((i * 5))
           done
           echo "::warning::投稿の記録をpushできなかった（投稿自体は完了）"
